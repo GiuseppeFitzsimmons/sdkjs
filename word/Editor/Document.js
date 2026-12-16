@@ -1234,6 +1234,7 @@ function CDocument(DrawingDocument, isMainLogicDocument)
 
 	this.Layout = this.Layouts.Print;
 	
+	this.CustomTextAnnotator = null;
 	if (false !== isMainLogicDocument)
 		this.InitCustomTextAnnotator();
 	
@@ -28253,6 +28254,11 @@ CDocument.prototype.StopSpellCheck = function()
 CDocument.prototype.ContinueSpellCheck = function()
 {
 	this.Spelling.ContinueSpellCheck();
+	
+	// TODO: Пока таймер для проверки внешний аннотаций запускаем тут
+	let customTextAnnotator = this.GetCustomTextAnnotator();
+	if (customTextAnnotator)
+		customTextAnnotator.continueProcessing();
 };
 CDocument.prototype.TurnOffSpellCheck = function()
 {
@@ -28928,16 +28934,27 @@ CDocument.prototype.IsFirstOnDocumentPage = function(curPage)
 {
 	return true;
 };
+/**
+ * Creates the custom text annotator (main logic document only, called once)
+ */
 CDocument.prototype.InitCustomTextAnnotator = function()
 {
+	if (!this.CustomTextAnnotator)
+		this.CustomTextAnnotator = new AscWord.CustomTextAnnotator(this);
 };
+/**
+ * @returns {?AscWord.CustomTextAnnotator}
+ */
 CDocument.prototype.GetCustomTextAnnotator = function()
 {
-	return null;
+	return this.CustomTextAnnotator ? this.CustomTextAnnotator : null;
 };
+/**
+ * @returns {?AscWord.CustomMarks}
+ */
 CDocument.prototype.GetCustomMarks = function()
 {
-	return null;
+	return this.CustomTextAnnotator ? this.CustomTextAnnotator.getMarks() : null;
 };
 
 function CDocumentSelectionState()

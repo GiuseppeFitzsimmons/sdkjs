@@ -13243,6 +13243,17 @@ Paragraph.prototype.OnDetach = function()
 	let logicDocument = this.GetLogicDocument();
 	if (logicDocument && logicDocument.IsDocumentEditor())
 		logicDocument.OnDetachParagraph(this);
+	
+	// Custom text annotations: a removed paragraph loses its ranges (not restored by undo)
+	try
+	{
+		let textAnnotator = this.getCustomTextAnnotator();
+		if (textAnnotator && textAnnotator.onDetachParagraph)
+			textAnnotator.onDetachParagraph(this);
+	}
+	catch (err)
+	{
+	}
 
 	for (let i = this.Content.length - 1; i >= 0; --i)
 	{
@@ -13257,6 +13268,17 @@ Paragraph.prototype.OnAttach = function()
 	let logicDocument = this.GetLogicDocument();
 	if (logicDocument && logicDocument.IsDocumentEditor())
 		logicDocument.OnAttachParagraph(this);
+	
+	// Custom text annotations: a (re)attached paragraph, e.g. after undo/redo, is queued for new text
+	try
+	{
+		let textAnnotator = this.getCustomTextAnnotator();
+		if (textAnnotator && textAnnotator.onAttachParagraph)
+			textAnnotator.onAttachParagraph(this);
+	}
+	catch (err)
+	{
+	}
 
 	for (let i = 0; i < this.Content.length; ++i)
 	{
@@ -14240,7 +14262,28 @@ Paragraph.prototype.SplitContent = function(newParagraph, after, contentPos, isN
 	for (let iField = 0, nFields = complexFields.length; iField < nFields; ++iField)
 		complexFields[iField].FinishCharsUpdate();
 	
+	// Custom text annotations: clear the ranges of both parts and request new text for both
+	this.private_OnCustomAnnotationsRestructure([this, newParagraph], [this, newParagraph]);
+	
 	return newParagraph;
+};
+/**
+ * Paragraph split / join: discards the custom annotation ranges of the given paragraphs and queues the
+ * surviving paragraphs for a new onParagraphText. No-op without a text annotator, never throws.
+ * @param {AscWord.Paragraph[]} clearParagraphs
+ * @param {AscWord.Paragraph[]} queueParagraphs
+ */
+Paragraph.prototype.private_OnCustomAnnotationsRestructure = function(clearParagraphs, queueParagraphs)
+{
+	try
+	{
+		let textAnnotator = this.getCustomTextAnnotator();
+		if (textAnnotator && textAnnotator.onParagraphsRestructured)
+			textAnnotator.onParagraphsRestructured(clearParagraphs, queueParagraphs);
+	}
+	catch (err)
+	{
+	}
 };
 /**
  * Присоединяем контент параграфа Para к текущему параграфу
@@ -14296,6 +14339,9 @@ Paragraph.prototype.Concat = function(Para, isUseConcatedStyle)
 
 	if (true === isUseConcatedStyle)
 		Para.CopyPr(this);
+	
+	// Custom text annotations: this paragraph survives, Para's ranges are discarded
+	this.private_OnCustomAnnotationsRestructure([this, Para], [this]);
 };
 /**
  * Присоединяем содержимое параграфа oPara до содержимого текущего параграфа
@@ -14391,6 +14437,9 @@ Paragraph.prototype.ConcatBefore = function(oPara, nSelection, correctContent)
 	
 	if (correctContent)
 		this.CorrectContent(0, nCount);
+	
+	// Custom text annotations: this paragraph survives, oPara's ranges are discarded
+	this.private_OnCustomAnnotationsRestructure([this, oPara], [this]);
 };
 /**
  * Копируем настройки параграфа и последние текстовые настройки в новый параграф
@@ -15249,12 +15298,18 @@ Paragraph.prototype.RestartSpellCheck = function()
 };
 Paragraph.prototype.RequestSpellCheck = function()
 {
-	if (!this.RecalcInfo.SpellCheck)
-		return;
-	
-	let spelling = this.getSpelling();
-	if (spelling)
-		spelling.AddParagraphToCheck(this);
+	if (this.RecalcInfo.SpellCheck)
+	{
+		let oSpelling = this.getSpelling();
+		if(oSpelling)
+		{
+			oSpelling.AddParagraphToCheck(this);
+		}
+		
+		let textAnnotator = this.getCustomTextAnnotator();
+		if (textAnnotator)
+			textAnnotator.queueSupportedParagraph(this);
+	}
 };
 /**
  * Производим проверку орфографии.

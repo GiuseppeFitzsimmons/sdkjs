@@ -565,7 +565,7 @@
 					let _mark = this.currentCustomMarks[i];
 					if (handlerId === _mark.getHandlerId() && rangeId === _mark.getRangeId())
 					{
-						if (i === this.currentCustomMarks)
+						if (i === this.currentCustomMarks.length - 1)
 							this.currentCustomMarks.length--;
 						else
 							this.currentCustomMarks.splice(i, 1);

@@ -224,7 +224,8 @@
  * @typeofeditors ["CDE"]
  * @alias onBlurAnnotation
  * @since 9.2.0
- * @description The function called when an annotation loses focus.
+ * @description The function called when the cursor leaves an annotation range. The event is sent only to the plugin that
+ * owns the annotation set, once per range, with <code>{paragraphId, rangeId, name}</code>.
  * @param {TextAnnotation} annotation - The annotation that lost focus.
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onBlurAnnotation.js
  */
@@ -236,7 +237,8 @@
  * @typeofeditors ["CDE"]
  * @alias onFocusAnnotation
  * @since 9.2.0
- * @description The function called when an annotation receives focus.
+ * @description The function called when the cursor enters an annotation range. The event is sent only to the plugin that
+ * owns the annotation set, once per range, with <code>{paragraphId, rangeId, name}</code>.
  * @param {TextAnnotation} annotation - The annotation that received focus.
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onFocusAnnotation.js
  */
@@ -248,7 +250,8 @@
  * @typeofeditors ["CDE"]
  * @alias onClickAnnotation
  * @since 9.2.0
- * @description The function called when the user clicks an annotation.
+ * @description The function called when the user clicks inside annotation ranges. The event is sent only to the plugin that
+ * owns the annotation set, with <code>{paragraphId, ranges, name}</code> where <code>ranges</code> holds only that set's range IDs.
  * @param {TextAnnotation} annotation - The annotation that was clicked.
  * @see office-js-api/Examples/Plugins/{Editor}/Plugin/Events/onClickAnnotation.js
  */
@@ -260,7 +263,10 @@
  * @typeofeditors ["CDE"]
  * @alias onParagraphText
  * @since 9.2.0
- * @description The function called when the paragraph text is updated in the document.
+ * @description The function called when the paragraph text is updated in the document. The event is sent (debounced) for
+ * every changed paragraph in the document body and in table cells, once for each such paragraph when the plugin subscribes,
+ * and again for all of them when the editor switches from view to edit mode. It is not sent in view mode.
+ * Ranges are counted in code points of <code>text</code>. The <code>annotations</code> field is sent only to the plugin that owns them.
  * @param {Object} data - Event data containing information about the updated paragraph.
  * @property  {string} data.paragraphId  - ID of the paragraph whose content was changed.
  * @property  {string} data.recalcId - ID of the last paragraph recalculation.

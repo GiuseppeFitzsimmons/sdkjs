@@ -141,6 +141,23 @@
 	 * @property {string} Value - The element value.
 	 * @see office-js-api/Examples/Plugins/{Editor}/Enumeration/ContentControlListElement.js
 	 */
+	
+	/**
+	 * @typedef {Object} TextAnnotation
+	 * @property  {string} paragraphId  - ID of the paragraph containing the annotation.
+	 * @property  {string} rangeId - ID of the annotation range.
+	 * @property  {string} [name] -  Annotation type (e.g., `"grammar"`).
+	 * @property  {string} [rangeId] - ID of the annotation range (`onFocusAnnotation` and `onBlurAnnotation`, one event per range).
+	 * @property  {string[]} [ranges] - IDs of the annotation ranges of this annotation set at the click position (`onClickAnnotation`).
+	 */
+	
+	/**
+	 * @typedef {Object} TextAnnotationRange
+	 * @property  {string} id  - Unique identifier for the range.
+	 * @property  {number} start - Starting index of the text range.
+	 * @property  {number} length - Length of the text range.
+	 * @property  {string} [name] -  Annotation type (e.g., `"grammar"`).
+	 */
 
 	/**
 	 * The Document API lists the methods and events a plugin can use when working with a text
@@ -1515,6 +1532,71 @@
 		}
 		
 		return currentBookmarks.length ? currentBookmarks[0] : null;
+	};
+	/**
+	 * Adds annotations to the specified paragraph.
+	 * @memberof Api
+	 * @typeofeditors ["CDE"]
+	 * @alias AnnotateParagraph
+	 * @param {Object} data - Annotation data specifying what to annotate.
+	 * @param {string} data.type - The type of annotation operation (e.g., `"highlightText"`).
+	 * @param {string} [data.name] - Optional name of the annotation.
+	 * @param {string} data.paragraphId - ID of the paragraph being annotated.
+	 * @param {string} data.recalcId - Paragraph recalculation ID.
+	 * @param {Array<TextAnnotationRange>} [data.ranges] - Array of text ranges to highlight (for highlightText type).
+	 * The call is ignored when <code>type</code> is not <code>"highlightText"</code>, when <code>ranges</code> is not an array,
+	 * when <code>recalcId</code> is not the one sent in the latest <code>onParagraphText</code> event for the paragraph,
+	 * or when the paragraph does not exist. A range whose <code>start</code> or <code>length</code> is not a non-negative integer,
+	 * or whose end lies beyond the text sent in <code>onParagraphText</code> (counted in code points), is dropped; the other ranges are kept.
+	 * An empty <code>ranges</code> array removes all ranges of this annotation set from the paragraph.
+	 * @since 9.2.0
+	 * @see office-js-api/Examples/Plugins/{Editor}/Api/Methods/AnnotateParagraph.js
+	 */
+	Api.prototype["pluginMethod_AnnotateParagraph"] = function(data)
+	{
+		if (!data)
+			return;
+		
+		data["guid"] = window.g_asc_plugins.getCurrentPluginGuid();
+		this.getTextAnnotatorEventManager().onResponse(data);
+	};
+	/**
+	 * Selects text in a document using a given annotation.
+	 * @memberof Api
+	 * @typeofeditors ["CDE"]
+	 * @alias SelectAnnotationRange
+	 * @param {TextAnnotation} annotation - The annotation selection object.
+	 * @returns {boolean} <code>true</code> if the range was found and selected; <code>false</code> if the range does not exist
+	 * (the document and selection stay unchanged).
+	 * @since 9.2.0
+	 * @see office-js-api/Examples/Plugins/{Editor}/Api/Methods/SelectAnnotationRange.js
+	 */
+	Api.prototype["pluginMethod_SelectAnnotationRange"] = function(annotation)
+	{
+		if (!annotation)
+			return false;
+		
+		annotation["guid"] = window.g_asc_plugins.getCurrentPluginGuid();
+		return this.getTextAnnotatorEventManager().selectRange(annotation);
+	};
+	/**
+	 * Remove a specific annotation range from the document.
+	 * @memberof Api
+	 * @typeofeditors ["CDE"]
+	 * @alias RemoveAnnotationRange
+	 * @param {TextAnnotation} annotation - The annotation removing object.
+	 * @param {boolean} [annotation.all=false] - Optional parameter, flag to remove all annotations for the current paragraph.
+	 * @returns {boolean} <code>true</code> if something was removed; <code>false</code> if nothing matched.
+	 * @since 9.2.0
+	 * @see office-js-api/Examples/Plugins/{Editor}/Api/Methods/RemoveAnnotationRange.js
+	 */
+	Api.prototype["pluginMethod_RemoveAnnotationRange"] = function(annotation)
+	{
+		if (!annotation)
+			return false;
+		
+		annotation["guid"] = window.g_asc_plugins.getCurrentPluginGuid();
+		return this.getTextAnnotatorEventManager().removeRange(annotation);
 	};
 
 	function private_ReadContentControlCommonPr(commonPr)
