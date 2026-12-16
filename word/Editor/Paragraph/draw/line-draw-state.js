@@ -914,18 +914,27 @@
 	};
 	ParagraphLineDrawState.prototype.drawCustomMarks = function(graphics, y, h, baseLineY)
 	{
+		let customMarks = this.customMarks && this.customMarks.getRangeInfo ? this.customMarks : null;
+		let paraId      = this.Paragraph && this.Paragraph.GetId ? this.Paragraph.GetId() : null;
+		
+		// CustomLines is reset per line (resetLine) and filled in drawing order, so the key order of
+		// CustomLines is the order of first appearance of each handlerId on this line
+		let overlapIndex = 0;
 		for (let handlerId in this.CustomLines)
 		{
 			for (let rangeId in this.CustomLines[handlerId])
 			{
+				let info = customMarks && null !== paraId ? customMarks.getRangeInfo(paraId, handlerId, rangeId) : null;
+				
 				let lines   = this.CustomLines[handlerId][rangeId];
 				let element = lines.getNext();
 				while (element)
 				{
-					graphics.drawCustomRange(handlerId, rangeId, element.x0, y, element.x1 - element.x0, h, baseLineY);
+					graphics.drawCustomRange(handlerId, rangeId, element.x0, y, element.x1 - element.x0, h, baseLineY, info, overlapIndex);
 					element = lines.getNext();
 				}
 			}
+			++overlapIndex;
 		}
 	};
 	//--------------------------------------------------------export----------------------------------------------------

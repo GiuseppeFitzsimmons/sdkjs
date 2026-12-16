@@ -404,6 +404,8 @@
 			
 			let mark = new AscWord.CustomMarkStart(run, pos, this.para, this.handlerId, markId);
 			this.customMarks.add(mark);
+			// After add, so that the range entry exists; the info lives on the entry next to start/end
+			this.customMarks.setRangeInfo(mark, range);
 			
 			if (!this.endMarks[endPos])
 				this.endMarks[endPos] = [];

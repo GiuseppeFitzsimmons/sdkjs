@@ -277,8 +277,11 @@
 		}
 	};
 	/**
-	 * @returns {?{start: number, length: number, id: string}} null when the range is malformed:
-	 * missing fields, or start/length that are not non-negative integers
+	 * Also copies the optional Range_Style / Range_Data fields, validated by AscWord.CustomAnnotationStyle
+	 * (design 2.2). Invalid or missing optional values become null; they never make the range invalid.
+	 * @returns {?{start: number, length: number, id: string, color: ?{r,g,b}, darkColor: ?{r,g,b},
+	 * style: ?string, data: ?{message: string, kind: string, suggestions: string[]}}} null when the range is
+	 * malformed: missing fields, or start/length that are not non-negative integers
 	 */
 	TextAnnotatorEventManager.prototype.parseHighlightTextRange = function(obj)
 	{
@@ -290,10 +293,17 @@
 		if (!Number.isInteger(start) || !Number.isInteger(length) || start < 0 || length < 0)
 			return null;
 		
+		let styleApi = AscWord.CustomAnnotationStyle;
+		let info     = styleApi ? styleApi.parseRangeInfo(obj) : null;
+		
 		return {
-			start : start,
-			length : length,
-			id : obj["id"]
+			start     : start,
+			length    : length,
+			id        : obj["id"],
+			color     : info ? info.color : null,
+			darkColor : info ? info.darkColor : null,
+			style     : info ? info.style : null,
+			data      : info ? info.data : null
 		};
 	};
 	/**

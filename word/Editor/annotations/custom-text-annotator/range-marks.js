@@ -72,6 +72,45 @@
 		else
 			this.paragraphs[paraId][handlerId][rangeId].end = mark;
 	};
+	/**
+	 * Stores the parsed style info of a range (see CustomAnnotationStyle.parseRangeInfo) on the range entry,
+	 * next to start/end. The entry is the same object that the shift/drop logic keeps or deletes, so the info
+	 * follows the range automatically. Call after the start mark was added.
+	 * @param {CustomMark} mark start mark of the range
+	 * @param {?{color, darkColor, style, data}} info
+	 */
+	CustomMarks.prototype.setRangeInfo = function(mark, info)
+	{
+		let paragraph = mark ? mark.getParagraph() : null;
+		if (!paragraph)
+			return;
+		
+		let entry = this._getRangeEntry(paragraph.GetId(), mark.getHandlerId(), mark.getRangeId());
+		if (!entry)
+			return;
+		
+		entry.color     = info && info.color ? info.color : null;
+		entry.darkColor = info && info.darkColor ? info.darkColor : null;
+		entry.style     = info && info.style ? info.style : null;
+		entry.data      = info && info.data ? info.data : null;
+	};
+	/**
+	 * @returns {?{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?{message: string, kind: string, suggestions: string[]}}}
+	 * null when the range does not exist; otherwise an object whose fields are null when not supplied or invalid
+	 */
+	CustomMarks.prototype.getRangeInfo = function(paraId, handlerId, rangeId)
+	{
+		let entry = this._getRangeEntry(paraId, handlerId, rangeId);
+		if (!entry)
+			return null;
+		
+		return {
+			color     : entry.color || null,
+			darkColor : entry.darkColor || null,
+			style     : entry.style || null,
+			data      : entry.data || null
+		};
+	};
 	CustomMarks.prototype.clear = function(paragraph, handlerId)
 	{
 		let paraId = paragraph.GetId();
@@ -865,7 +904,79 @@
 		if (this.pos > pos)
 			this.pos += count;
 	};
+	//------------------------------------------------------range style------------------------------------------------
+	// Validation of the optional per-range style fields (design 2.2). Mirrored by
+	// platform/public/plugins/harper/lib-eo/color.js; keep the two identical.
+	
+	/**
+	 * @param {*} v "#RRGGBB" or {r, g, b} with integer components 0..255
+	 * @returns {?{r: number, g: number, b: number}} null when the value is missing or invalid
+	 */
+	function parseColor(v)
+	{
+		if ("string" === typeof v && /^#[0-9a-fA-F]{6}$/.test(v))
+		{
+			return {
+				r : parseInt(v.slice(1, 3), 16),
+				g : parseInt(v.slice(3, 5), 16),
+				b : parseInt(v.slice(5, 7), 16)
+			};
+		}
+		
+		if (v && "object" === typeof v
+			&& [v.r, v.g, v.b].every(function(c){return Number.isInteger(c) && c >= 0 && c <= 255;}))
+			return {r : v.r, g : v.g, b : v.b};
+		
+		return null;
+	}
+	/**
+	 * @param {*} v
+	 * @returns {?string} "straight" | "wavy" | "dotted", or null when invalid
+	 */
+	function parseStyle(v)
+	{
+		return ("straight" === v || "wavy" === v || "dotted" === v) ? v : null;
+	}
+	/**
+	 * Range_Data: kept only when it is a plain object, and stored as given. The Suggestion_Box (Phase 3)
+	 * reads message, kind and suggestions from it and renders them as plain text.
+	 * @param {*} v
+	 * @returns {?Object}
+	 */
+	function parseData(v)
+	{
+		if (!v || "object" !== typeof v || "[object Object]" !== Object.prototype.toString.call(v))
+			return null;
+		
+		// Plain object: prototype is null or an Object.prototype (also one from another realm, whose own
+		// prototype is null). Class instances, Date, Map etc. are rejected.
+		let proto = Object.getPrototypeOf(v);
+		if (null !== proto && Object.prototype !== proto && null !== Object.getPrototypeOf(proto))
+			return null;
+		
+		return v;
+	}
+	/**
+	 * @param {Object} obj a range object from AnnotateParagraph
+	 * @returns {{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?Object}}
+	 */
+	function parseRangeInfo(obj)
+	{
+		return {
+			color     : parseColor(obj ? obj["color"] : undefined),
+			darkColor : parseColor(obj ? obj["darkColor"] : undefined),
+			style     : parseStyle(obj ? obj["style"] : undefined),
+			data      : parseData(obj ? obj["data"] : undefined)
+		};
+	}
+	
 	//--------------------------------------------------------export----------------------------------------------------
+	AscWord.CustomAnnotationStyle = {
+		parseColor     : parseColor,
+		parseStyle     : parseStyle,
+		parseData      : parseData,
+		parseRangeInfo : parseRangeInfo
+	};
 	AscWord.CustomMarks       = CustomMarks;
 	AscWord.CustomMarkStart   = CustomMarkStart;
 	AscWord.CustomMarkEnd     = CustomMarkEnd;
