@@ -8616,7 +8616,6 @@ CDocument.prototype.UpdateCursorType = function(X, Y, PageAbs, MouseEvent)
 	this.HoverCC.start();
 	this.DrawingDocument.removeContentControlTrackHover();
 	
-	// Suggestion_Box hover: paragraphs report ranges under the pointer between onHoverStart and onHoverEnd
 	let customTextAnnotator = this.GetCustomTextAnnotator();
 	if (customTextAnnotator && customTextAnnotator.onHoverStart)
 		customTextAnnotator.onHoverStart();

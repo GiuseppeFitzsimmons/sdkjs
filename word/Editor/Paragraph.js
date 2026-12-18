@@ -12820,7 +12820,6 @@ Paragraph.prototype.UpdateCursorType = function(X, Y, CurPage)
 	var isInText   = this.IsInText(X, Y, CurPage);
 	var isCheckBox = false;
 	
-	// Suggestion_Box hover timer (annotations). The annotator returns at once when this paragraph has no ranges.
 	let textAnnotator = logicDocument && logicDocument.GetCustomTextAnnotator ? logicDocument.GetCustomTextAnnotator() : null;
 	if (textAnnotator && textAnnotator.onHoverParagraph)
 		textAnnotator.onHoverParagraph(this, isInText ? oContentPos : null);
@@ -13249,7 +13248,7 @@ Paragraph.prototype.OnDetach = function()
 	if (logicDocument && logicDocument.IsDocumentEditor())
 		logicDocument.OnDetachParagraph(this);
 	
-	// Custom text annotations: a removed paragraph loses its ranges (not restored by undo)
+	// Annotation ranges are not restored by undo
 	try
 	{
 		let textAnnotator = this.getCustomTextAnnotator();
@@ -13274,7 +13273,6 @@ Paragraph.prototype.OnAttach = function()
 	if (logicDocument && logicDocument.IsDocumentEditor())
 		logicDocument.OnAttachParagraph(this);
 	
-	// Custom text annotations: a (re)attached paragraph, e.g. after undo/redo, is queued for new text
 	try
 	{
 		let textAnnotator = this.getCustomTextAnnotator();
@@ -14267,16 +14265,14 @@ Paragraph.prototype.SplitContent = function(newParagraph, after, contentPos, isN
 	for (let iField = 0, nFields = complexFields.length; iField < nFields; ++iField)
 		complexFields[iField].FinishCharsUpdate();
 	
-	// Custom text annotations: clear the ranges of both parts and request new text for both
 	this.private_OnCustomAnnotationsRestructure([this, newParagraph], [this, newParagraph]);
 	
 	return newParagraph;
 };
 /**
- * Paragraph split / join: discards the custom annotation ranges of the given paragraphs and queues the
- * surviving paragraphs for a new onParagraphText. No-op without a text annotator, never throws.
+ * Paragraph split / join: the annotation ranges of the given paragraphs are discarded
  * @param {AscWord.Paragraph[]} clearParagraphs
- * @param {AscWord.Paragraph[]} queueParagraphs
+ * @param {AscWord.Paragraph[]} queueParagraphs paragraphs that stay in the document
  */
 Paragraph.prototype.private_OnCustomAnnotationsRestructure = function(clearParagraphs, queueParagraphs)
 {
@@ -14345,7 +14341,6 @@ Paragraph.prototype.Concat = function(Para, isUseConcatedStyle)
 	if (true === isUseConcatedStyle)
 		Para.CopyPr(this);
 	
-	// Custom text annotations: this paragraph survives, Para's ranges are discarded
 	this.private_OnCustomAnnotationsRestructure([this, Para], [this]);
 };
 /**
@@ -14443,7 +14438,6 @@ Paragraph.prototype.ConcatBefore = function(oPara, nSelection, correctContent)
 	if (correctContent)
 		this.CorrectContent(0, nCount);
 	
-	// Custom text annotations: this paragraph survives, oPara's ranges are discarded
 	this.private_OnCustomAnnotationsRestructure([this, oPara], [this]);
 };
 /**

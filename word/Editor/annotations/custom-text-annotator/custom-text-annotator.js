@@ -61,12 +61,11 @@
 		this.textGetter = new TextGetter(this.marks);
 		this.markSetter = new MarkSetter(this.marks);
 		
-		// Suggestion_Box state (Phase 3). At most one pending hover timer.
-		this.popupShown     = false; // asc_onShowAnnotationPopup was sent and no hide followed
-		this.popupCursorKey = null;  // cursor position when the popup was shown; a change hides the popup
+		this.popupShown     = false;
+		this.popupCursorKey = null;
 		this.hoverTimer     = null;
-		this.hoverKey       = null;  // paraId + handlerId + rangeId of the range the hover timer is for
-		this.hoverSeen      = false; // a paragraph reported a range with data during the current mouse move
+		this.hoverKey       = null;
+		this.hoverSeen      = false;
 	}
 	
 	CustomTextAnnotator.prototype.getMarks = function()
@@ -86,7 +85,7 @@
 		return !!(this.eventManager && this.eventManager.hasPluginListeners && this.eventManager.hasPluginListeners());
 	};
 	/**
-	 * Queues the paragraph only if it is Supported_Content (its top document content is the main document)
+	 * Queues the paragraph only if its top document content is the main document
 	 * @param {AscWord.Paragraph} para
 	 */
 	CustomTextAnnotator.prototype.queueSupportedParagraph = function(para)
@@ -95,11 +94,9 @@
 			this.addParagraphToCheck(para);
 	};
 	/**
-	 * Paragraph split, join (Concat / ConcatBefore): all ranges of every paragraph involved are discarded
-	 * (design 1.9, deliberate deviation from Requirement 5.7) and the paragraphs that stay in the document
-	 * are queued for a new onParagraphText. Not a history action. Never throws.
-	 * @param {AscWord.Paragraph[]} clearParagraphs paragraphs whose ranges are discarded
-	 * @param {AscWord.Paragraph[]} queueParagraphs paragraphs queued for a new onParagraphText
+	 * Paragraph split or join: the ranges of all involved paragraphs are discarded
+	 * @param {AscWord.Paragraph[]} clearParagraphs
+	 * @param {AscWord.Paragraph[]} queueParagraphs paragraphs that stay in the document
 	 */
 	CustomTextAnnotator.prototype.onParagraphsRestructured = function(clearParagraphs, queueParagraphs)
 	{
@@ -126,10 +123,6 @@
 		{
 		}
 	};
-	/**
-	 * Paragraph removed from the document: its ranges are discarded (Requirement 1.5). Never throws.
-	 * @param {AscWord.Paragraph} paragraph
-	 */
 	CustomTextAnnotator.prototype.onDetachParagraph = function(paragraph)
 	{
 		try
@@ -142,8 +135,7 @@
 		}
 	};
 	/**
-	 * Paragraph (re)added to the document, for example by undo/redo or a co-editor's change: queue it for
-	 * a new onParagraphText. Only when a plugin listens, so that document loading is unaffected. Never throws.
+	 * Paragraph (re)added by undo/redo or a co-editor's change
 	 * @param {AscWord.Paragraph} paragraph
 	 */
 	CustomTextAnnotator.prototype.onAttachParagraph = function(paragraph)
@@ -179,7 +171,6 @@
 	{
 		this.eventManager.onCurrentRanges(paragraph, this.getCurrentRanges(paragraph));
 		
-		// Selection change: hide the Suggestion_Box when the cursor or selection moved since it was shown
 		if (this.popupShown)
 		{
 			try
@@ -228,19 +219,17 @@
 		let ranges    = this.getRangesByParaContentPos(paragraph, anchorPos.ContentPos);
 		this.eventManager.onClick(paragraph, ranges);
 		
-		// Suggestion_Box (Requirement 12.1): only for ranges that carry Range_Data (Requirement 13.6)
 		try
 		{
 			let target = this.canShowPopup() ? this.findRangeWithData(paragraph, ranges) : null;
 			if (!target)
 				return;
 			
-			// Mark the hover state for this range, so that a pending or later hover timer does not show it again
+			// Stops the hover timer from showing the same range again
 			this.cancelHoverTimer();
 			this.hoverKey = target.key;
 			
-			// Shown after the mouse up handling has finished (cursor and selection are final by then, which is
-			// the baseline for hiding on selection change) and after the browser's click event for this mouse up
+			// Deferred until mouse up handling has finished, so the cursor key saved for hiding is final
 			let _t = this;
 			setTimeout(function()
 			{
@@ -257,20 +246,13 @@
 		{
 		}
 	};
-	//------------------------------------------------------------------------------------------------------------------
-	// Suggestion_Box (Phase 3)
-	//------------------------------------------------------------------------------------------------------------------
-	/**
-	 * @returns {boolean} false in view mode or when the document cannot be edited
-	 */
 	CustomTextAnnotator.prototype.canShowPopup = function()
 	{
 		let api = this.logicDocument.GetApi();
 		return !!(api && !api.isViewMode && (!api.canEdit || api.canEdit()));
 	};
 	/**
-	 * Picks, among the ranges returned by getRangesByParaContentPos, the range with Range_Data that starts first
-	 * @returns {?{handlerId: string, rangeId: string, key: string}}
+	 * @returns {?{handlerId: string, rangeId: string, key: string}} the first range by start that has data
 	 */
 	CustomTextAnnotator.prototype.findRangeWithData = function(paragraph, ranges)
 	{
@@ -303,9 +285,7 @@
 		return result;
 	};
 	/**
-	 * Current text of a range, in the same units and the same text extraction as onParagraphText: the paragraph text
-	 * from TextGetter, sliced by code points between the range's start and end offsets.
-	 * @returns {?string} null when the range does not exist
+	 * @returns {?string} the range text as it would appear in onParagraphText, null when the range does not exist
 	 */
 	CustomTextAnnotator.prototype.getRangeText = function(paraId, handlerId, rangeId)
 	{
@@ -318,11 +298,11 @@
 		if (!range || undefined === range.start || undefined === range.end || range.end < range.start)
 			return null;
 		
-		// TextGetter appends exactly one code point per counted element, so Array.from splits it back per element
+		// TextGetter emits one code point per element, so code point indices match the range offsets
 		return Array.from(obj.text).slice(range.start, range.end).join("");
 	};
 	/**
-	 * Sends asc_onShowAnnotationPopup(info, x, y) for the range, with x, y the screen position below the range end
+	 * Sends asc_onShowAnnotationPopup(info, x, y), with x, y the screen position below the range end
 	 * @returns {boolean}
 	 */
 	CustomTextAnnotator.prototype.showPopupForRange = function(paragraph, handlerId, rangeId)
@@ -344,7 +324,6 @@
 		if (!endPos || endPos.GetDepth() < 0)
 			return false;
 		
-		// Saves and restores the paragraph cursor
 		let xy = paragraph.Get_XYByContentPos(endPos);
 		let drawingDocument = this.logicDocument.GetDrawingDocument();
 		if (!xy || !drawingDocument)
@@ -369,8 +348,7 @@
 		return true;
 	};
 	/**
-	 * Sends asc_onHideAnnotationPopup() if a popup could be open
-	 * @param {boolean} [force=false] send even if no show was sent
+	 * @param {boolean} [force=false] send asc_onHideAnnotationPopup even if no popup was shown
 	 */
 	CustomTextAnnotator.prototype.hidePopup = function(force)
 	{
@@ -385,8 +363,7 @@
 			api.sendEvent("asc_onHideAnnotationPopup");
 	};
 	/**
-	 * Called by CustomMarks on every run edit (typing, deleting, undo/redo, co-editing changes) and on paragraph
-	 * split/join. Cheap when no popup is open and no hover timer is pending. Never throws.
+	 * Called on every run edit and on paragraph split/join
 	 */
 	CustomTextAnnotator.prototype.onDocumentEdit = function()
 	{
@@ -411,24 +388,20 @@
 		this.hoverKey   = null;
 	};
 	/**
-	 * Called from CDocument.UpdateCursorType before the mouse move is dispatched to the content
+	 * onHoverStart and onHoverEnd wrap the mouse move dispatch in CDocument.UpdateCursorType. If no paragraph
+	 * reported a range with data in between, the pointer left the range and the hover timer is cancelled.
 	 */
 	CustomTextAnnotator.prototype.onHoverStart = function()
 	{
 		this.hoverSeen = false;
 	};
-	/**
-	 * Called from CDocument.UpdateCursorType after the mouse move: the pointer is over no range with data, so the
-	 * pending hover timer is cancelled
-	 */
 	CustomTextAnnotator.prototype.onHoverEnd = function()
 	{
 		if (!this.hoverSeen && (this.hoverTimer || this.hoverKey))
 			this.cancelHoverTimer();
 	};
 	/**
-	 * Called from Paragraph.UpdateCursorType. Starts a 500 ms timer when the pointer enters a range with Range_Data
-	 * (Requirement 12.2). Only does a lookup when the paragraph has ranges. Never throws.
+	 * Called from Paragraph.UpdateCursorType
 	 * @param {AscWord.Paragraph} paragraph
 	 * @param {?AscWord.CParagraphContentPos} contentPos null when the pointer is not over text
 	 */
@@ -451,7 +424,7 @@
 			
 			this.hoverSeen = true;
 			
-			// Same range as before: the timer is pending, or it already fired / the popup was shown by a click
+			// Timer already pending, or the popup was already shown for this range
 			if (target.key === this.hoverKey)
 				return;
 			
@@ -476,8 +449,7 @@
 		}
 	};
 	/**
-	 * Identifies the cursor and selection state; a change means the selection changed
-	 * @returns {string}
+	 * @returns {string} changes whenever the cursor or selection moves
 	 */
 	CustomTextAnnotator.prototype.getCursorKey = function()
 	{
@@ -494,11 +466,9 @@
 		return key;
 	};
 	/**
-	 * Replaces the current text of a range with the given text. Must run inside a started action (one history
-	 * point). The inserted text goes into the run that holds the first replaced character, at that character's
-	 * position, so it keeps that character's formatting (Requirement 13.2). An empty text only deletes.
-	 * Reuses Paragraph.private_ReplaceSubstring (the ReplaceCurrentWord path): select [start, end), Remove with
-	 * content correction off (so the run stays), then AddText into the run.
+	 * Must run inside a started action. The text is inserted into the run that holds the first replaced
+	 * character, so it keeps that character's formatting; private_ReplaceSubstring removes with content
+	 * correction off, which keeps that run alive. An empty text only deletes.
 	 * @returns {boolean}
 	 */
 	CustomTextAnnotator.prototype.replaceRangeText = function(paraId, handlerId, rangeId, text)
@@ -522,7 +492,7 @@
 		if (cmp > 0)
 			return false;
 		
-		// Empty range: nothing to remove (an empty selection would make Remove delete the next character)
+		// An empty selection would make Remove delete the next character
 		if (0 === cmp)
 		{
 			if (text)
@@ -533,10 +503,8 @@
 		return !!paragraph.private_ReplaceSubstring(text, startPos, endPos);
 	};
 	/**
-	 * Run and in-run position of the first counted element (text, space, tab, break; the elements TextGetter and
-	 * MarkSetter count) at or after the start mark and before the end mark. A start mark at the end of a run is
-	 * thereby moved to the next run, which holds the first replaced character. Falls back to the start mark's own
-	 * position when the range holds no counted element.
+	 * First text, space, tab or break element inside the range. A start mark at the end of a run thereby
+	 * moves to the next run, which holds the first replaced character.
 	 * @returns {?{run: AscWord.CRun, pos: number}}
 	 */
 	CustomTextAnnotator.prototype.getFirstRangeElement = function(paragraph, startMark, endMark)

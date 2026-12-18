@@ -37,11 +37,8 @@
 	const EVENT_TIMEOUT = 400;
 	
 	/**
-	 * Paragraphs in scope for annotations (Supported_Content): top-level body paragraphs and paragraphs
-	 * in table cells at any depth. Headers, footers, footnotes, endnotes and shapes are excluded.
-	 * A fresh Props object without OnlyMainDocument is used on purpose, so that the cached list of
-	 * CDocument.GetAllParagraphs (AllParagraphsList) is neither read nor written. Paragraphs from
-	 * headers/footers/notes are filtered out by their top document content.
+	 * Body paragraphs and table cell paragraphs at any depth; headers, footers, notes and shapes are excluded.
+	 * OnlyMainDocument is not passed on purpose: with it, GetAllParagraphs reads and writes its cached list.
 	 * @param {AscWord.Document} logicDocument
 	 * @returns {AscWord.Paragraph[]}
 	 */
@@ -73,7 +70,7 @@
 		this.textAnnotator = null;
 		
 		this.sendPara       = {};
-		this.sendTextLength = {}; // paraId -> length (in code points) of the last text sent to plugins
+		this.sendTextLength = {}; // in code points
 		this.waitPara       = {};
 		
 		this.curParagraph = null;
@@ -89,9 +86,6 @@
 		this.logicDocument = this.editor.private_GetLogicDocument();
 		this.textAnnotator = this.logicDocument ? this.logicDocument.GetCustomTextAnnotator() : null;
 	};
-	/**
-	 * Queues all Supported_Content paragraphs, so that onParagraphText is sent for each of them
-	 */
 	TextAnnotatorEventManager.prototype.queueAllParagraphs = function()
 	{
 		if (!this.logicDocument || !this.textAnnotator)
@@ -103,9 +97,6 @@
 			this.textAnnotator.addParagraphToCheck(paragraphs[i]);
 		}
 	};
-	/**
-	 * Called when the editor switches from view mode to edit mode
-	 */
 	TextAnnotatorEventManager.prototype.onEditModeEnabled = function()
 	{
 		this.init();
@@ -114,9 +105,6 @@
 		
 		this.queueAllParagraphs();
 	};
-	/**
-	 * @param {AscWord.Paragraph} paragraph
-	 */
 	TextAnnotatorEventManager.prototype.onChangeParagraph = function(paragraph)
 	{
 		this.init();
@@ -146,7 +134,6 @@
 			|| !paragraph.IsUseInDocument())
 			return;
 		
-		// Defence in depth: only Supported_Content (Requirement 18.3)
 		try
 		{
 			if (!paragraph.GetTopDocumentContent || paragraph.GetTopDocumentContent() !== this.logicDocument)
@@ -277,11 +264,9 @@
 		}
 	};
 	/**
-	 * Also copies the optional Range_Style / Range_Data fields, validated by AscWord.CustomAnnotationStyle
-	 * (design 2.2). Invalid or missing optional values become null; they never make the range invalid.
+	 * Invalid optional fields (color, darkColor, style, data) become null and never invalidate the range.
 	 * @returns {?{start: number, length: number, id: string, color: ?{r,g,b}, darkColor: ?{r,g,b},
-	 * style: ?string, data: ?{message: string, kind: string, suggestions: string[]}}} null when the range is
-	 * malformed: missing fields, or start/length that are not non-negative integers
+	 * style: ?string, data: ?Object}}
 	 */
 	TextAnnotatorEventManager.prototype.parseHighlightTextRange = function(obj)
 	{
@@ -306,9 +291,6 @@
 			data      : info ? info.data : null
 		};
 	};
-	/**
-	 * @returns {boolean} true if the range was found and selected
-	 */
 	TextAnnotatorEventManager.prototype.selectRange = function(obj)
 	{
 		this.init();
@@ -318,9 +300,6 @@
 		let handlerId = this.getHandlerId(obj);
 		return !!this.textAnnotator.getMarks().selectRange(obj["paragraphId"], handlerId, obj["rangeId"]);
 	};
-	/**
-	 * @returns {boolean} true if something was removed
-	 */
 	TextAnnotatorEventManager.prototype.removeRange = function(obj)
 	{
 		this.init();
@@ -439,8 +418,6 @@
 		this.init();
 		
 		this.plugins[guid] = {};
-		
-		// All Supported_Content paragraphs go through the normal debounced pipeline (empty ones included)
 		this.queueAllParagraphs();
 	};
 	TextAnnotatorEventManager.prototype.removePluginListener = function(guid)
@@ -452,8 +429,6 @@
 		if (!this.textAnnotator)
 			return;
 		
-		// Removes every handler with id === guid or guid + "AnnotationName:*" (keys are collected before
-		// removing) and redraws each affected paragraph
 		this.textAnnotator.getMarks().removeAllMarksByGuid(guid);
 	};
 	TextAnnotatorEventManager.prototype.hasPluginListeners = function()

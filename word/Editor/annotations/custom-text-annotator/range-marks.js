@@ -73,9 +73,8 @@
 			this.paragraphs[paraId][handlerId][rangeId].end = mark;
 	};
 	/**
-	 * Stores the parsed style info of a range (see CustomAnnotationStyle.parseRangeInfo) on the range entry,
-	 * next to start/end. The entry is the same object that the shift/drop logic keeps or deletes, so the info
-	 * follows the range automatically. Call after the start mark was added.
+	 * Stored on the range entry, so the info is kept or dropped together with the range. Call after the
+	 * start mark was added.
 	 * @param {CustomMark} mark start mark of the range
 	 * @param {?{color, darkColor, style, data}} info
 	 */
@@ -95,8 +94,7 @@
 		entry.data      = info && info.data ? info.data : null;
 	};
 	/**
-	 * @returns {?{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?{message: string, kind: string, suggestions: string[]}}}
-	 * null when the range does not exist; otherwise an object whose fields are null when not supplied or invalid
+	 * @returns {?{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?Object}} null when the range does not exist
 	 */
 	CustomMarks.prototype.getRangeInfo = function(paraId, handlerId, rangeId)
 	{
@@ -282,7 +280,6 @@
 	};
 	CustomMarks.prototype.removeAllMarks = function(handlerId)
 	{
-		// removeAllRanges deletes entries from this.paragraphs, so iterate over a snapshot of the keys
 		let paraIds = Object.keys(this.paragraphs);
 		for (let i = 0; i < paraIds.length; ++i)
 		{
@@ -290,8 +287,7 @@
 		}
 	};
 	/**
-	 * Removes every handler of the given plugin guid (the bare guid and all "guidAnnotationName:*" handlers)
-	 * and redraws each affected paragraph once.
+	 * Removes the bare guid handler and all "guidAnnotationName:*" handlers
 	 * @param {string} guid
 	 */
 	CustomMarks.prototype.removeAllMarksByGuid = function(guid)
@@ -350,32 +346,19 @@
 		});
 		return result;
 	};
-	/**
-	 * Called after count elements were inserted into the run at the run-relative position pos
-	 * (including undo/redo and co-editing changes)
-	 */
 	CustomMarks.prototype.onAddToRun = function(runId, pos, count)
 	{
 		this.applyRunEdit(runId, pos, count, true);
 	};
-	/**
-	 * Called after count elements were removed from the run starting at the run-relative position pos
-	 * (including undo/redo and co-editing changes)
-	 */
 	CustomMarks.prototype.onRemoveFromRun = function(runId, pos, count)
 	{
 		this.applyRunEdit(runId, pos, count, false);
 	};
-	/**
-	 * Applies the shift / dirty rules (design 1.9) to every range affected by an edit inside one run.
-	 * Never throws: an annotation problem must not break editing.
-	 */
 	CustomMarks.prototype.applyRunEdit = function(runId, pos, count, isInsert)
 	{
 		if (!(count > 0))
 			return;
 		
-		// Typing and any other text change close the Suggestion_Box (Requirement 12.5). Cheap when no popup is open.
 		this.notifyDocumentEdit();
 		
 		try
@@ -384,8 +367,7 @@
 		}
 		catch (err)
 		{
-			// Annotations are visual only; the document edit must go through. Positions can no longer be
-			// trusted, so the paragraph's ranges are treated as dirty and discarded.
+			// The document edit must go through; the paragraph's range positions can no longer be trusted
 			try
 			{
 				let run  = AscCommon.g_oTableId.GetById(runId);
@@ -399,9 +381,8 @@
 		}
 	};
 	/**
-	 * The hook runs after the run content changed. Every mark is mapped to a paragraph-wide element offset
-	 * (sum of the element counts of the preceding runs plus the run-relative position), so a mark at the end
-	 * of one run and a mark at position 0 of the next run share the same offset. Offsets of runs after the
+	 * Runs after the run content changed. Marks are compared by paragraph-wide element offset, so a mark at
+	 * the end of one run and a mark at position 0 of the next run are at the same position. Runs after the
 	 * edited run already include the edit, so their pre-edit offset is (offset - delta).
 	 */
 	CustomMarks.prototype._applyRunEdit = function(runId, pos, count, isInsert)
@@ -414,7 +395,6 @@
 		
 		if (!ranges)
 		{
-			// No ranges in this paragraph: marks left in the run (if any) are not part of a known range
 			this._applyPlainMarkEdit(runMarks, null, pos, count, isInsert);
 			return;
 		}
@@ -425,8 +405,6 @@
 		let runOff  = offsets ? offsets[runId] : undefined;
 		if (undefined === runOff)
 		{
-			// The run is not reachable from its paragraph (should not happen): drop the paragraph's ranges that
-			// have a mark in this run, the positions can no longer be trusted
 			this._dropRangesWithMarksInRun(runMarks, runParaId);
 			return;
 		}
@@ -434,7 +412,6 @@
 		let delta  = isInsert ? count : -count;
 		let runLen = run.GetElementsCount ? run.GetElementsCount() : 0;
 		
-		// Pre-edit paragraph offset of a mark; null when its run is not in the paragraph
 		function preOffset(mark)
 		{
 			let markRun = mark.getRun();
@@ -449,10 +426,8 @@
 			if (undefined === off)
 				return null;
 			
-			// Runs after the edited run moved by delta; undo that to get the pre-edit offset
 			return order[markRunId] > order[runId] ? off + mark.getPos() - delta : off + mark.getPos();
 		}
-		// Current (post-edit) physical offset of a mark, with marks of the edited run not yet updated
 		function curOffset(mark)
 		{
 			let markRun = mark.getRun();
@@ -462,9 +437,9 @@
 			return offsets[markRun.GetId()] + mark.getPos();
 		}
 		
-		// 1. Classify every range of the paragraph. Nothing is changed while iterating.
+		// Moves and drops are collected first and applied after the iteration
 		let toDrop = [];
-		let toMove = []; // {mark, pos}
+		let toMove = [];
 		let known  = {};
 		for (let handlerId in ranges)
 		{
@@ -481,7 +456,6 @@
 				let e = preOffset(entry.end);
 				if (null === s || null === e)
 				{
-					// A mark sits in a run that is no longer part of the paragraph: the range can't be trusted
 					toDrop.push({handlerId : handlerId, rangeId : rangeId});
 					continue;
 				}
@@ -515,11 +489,8 @@
 			toMove.push({mark : mark, pos : newPos});
 		}
 		
-		// 2. Marks of this run that belong to no known range of the paragraph keep the plain behaviour
 		this._applyPlainMarkEdit(runMarks, known, pos, count, isInsert);
 		
-		// 3. Apply moves and drops after the iteration. Not a history action: annotations stay out of
-		//    undo/redo and the co-editing stream.
 		for (let i = 0; i < toMove.length; ++i)
 		{
 			let mark = toMove[i].mark;
@@ -544,9 +515,6 @@
 		if (dropped)
 			safeReDraw(runPara);
 	};
-	/**
-	 * Tells the annotator that the document text changed (Suggestion_Box hide). Never throws.
-	 */
 	CustomMarks.prototype.notifyDocumentEdit = function()
 	{
 		try
@@ -605,7 +573,7 @@
 		return this.paragraphs[paraId][handlerId][rangeId];
 	};
 	/**
-	 * Removes a range and its marks without redrawing
+	 * Does not redraw
 	 * @returns {boolean}
 	 */
 	CustomMarks.prototype._dropRange = function(paraId, handlerId, rangeId)
@@ -623,8 +591,7 @@
 		return true;
 	};
 	/**
-	 * Discards every range of the paragraph (all handlers) and removes their marks from the runs.
-	 * Used on paragraph split, join and delete. Does not redraw.
+	 * Removes the ranges of all handlers. Does not redraw.
 	 * @param {string} paraId
 	 * @returns {boolean} true if the paragraph had ranges
 	 */
@@ -652,8 +619,7 @@
 	const EDIT_DROP  = "drop";
 	
 	/**
-	 * Pure classification of an edit against a range [s, e) (design 1.9). Positions are in one coordinate
-	 * system; an end outside the edited run may be passed as -Infinity (s) or +Infinity (e).
+	 * Edit against a range [s, e).
 	 * Insert of n at p:  p <= s -> shift; s < p < e -> drop; p >= e -> keep.
 	 * Delete of [p, p+n): p+n <= s -> shift; p >= e -> keep; otherwise (full or partial overlap) -> drop.
 	 * @param {boolean} isInsert
@@ -685,9 +651,7 @@
 	CustomMarks.EDIT_DROP  = EDIT_DROP;
 	
 	/**
-	 * Paragraph-wide element offset of every run, in the same traversal order as TextGetter / MarkSetter
-	 * (DocumentVisitor). Counts all run elements, so the offsets are consistent with run-relative mark
-	 * positions.
+	 * Counts all run elements, so the offsets are consistent with run-relative mark positions
 	 * @param {AscWord.Paragraph} paragraph
 	 * @returns {?{offsets: Object.<string, number>, order: Object.<string, number>}} runId -> offset of the
 	 * run's first element, and runId -> traversal index of the run
@@ -916,17 +880,13 @@
 	{
 		return false;
 	};
-	/**
-	 * An insert exactly at the range end must not grow the range (design 1.9: p >= e -> unchanged)
-	 */
+	// An insert exactly at the range end must not grow the range
 	CustomMarkEnd.prototype.onAdd = function(pos, count)
 	{
 		if (this.pos > pos)
 			this.pos += count;
 	};
 	//------------------------------------------------------range style------------------------------------------------
-	// Validation of the optional per-range style fields (design 2.2). Mirrored by
-	// platform/public/plugins/harper/lib-eo/color.js; keep the two identical.
 	
 	/**
 	 * @param {*} v "#RRGGBB" or {r, g, b} with integer components 0..255
@@ -958,18 +918,15 @@
 		return ("straight" === v || "wavy" === v || "dotted" === v) ? v : null;
 	}
 	/**
-	 * Range_Data: kept only when it is a plain object, and stored as given. The Suggestion_Box (Phase 3)
-	 * reads message, kind and suggestions from it and renders them as plain text.
 	 * @param {*} v
-	 * @returns {?Object}
+	 * @returns {?Object} v as given when it is a plain object
 	 */
 	function parseData(v)
 	{
 		if (!v || "object" !== typeof v || "[object Object]" !== Object.prototype.toString.call(v))
 			return null;
 		
-		// Plain object: prototype is null or an Object.prototype (also one from another realm, whose own
-		// prototype is null). Class instances, Date, Map etc. are rejected.
+		// Plugin data crosses a realm boundary, so Object.prototype may belong to another frame
 		let proto = Object.getPrototypeOf(v);
 		if (null !== proto && Object.prototype !== proto && null !== Object.getPrototypeOf(proto))
 			return null;

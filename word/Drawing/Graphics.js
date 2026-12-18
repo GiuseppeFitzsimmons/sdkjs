@@ -2159,11 +2159,7 @@
 	};
 	
 	/**
-	 * Draws one segment of a custom annotation range underline.
-	 * info and overlapIndex are optional (line-draw-state.js drawCustomMarks). A range without style info
-	 * (info null, or color, darkColor and style all null) takes the upstream path below unchanged.
-	 * @param {?{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?Object}} [info] parsed by
-	 * AscWord.CustomAnnotationStyle (range-marks.js)
+	 * @param {?{color: ?{r,g,b}, darkColor: ?{r,g,b}, style: ?string, data: ?Object}} [info]
 	 * @param {number} [overlapIndex] index of the handler on this line, in order of first appearance
 	 */
 	CGraphics.prototype.drawCustomRange = function(handlerId, rangeId, x0, y0, w, h, baseLine, info, overlapIndex)
@@ -2191,10 +2187,6 @@
 		this.p_width(0.25 * 1000);
 		this.drawHorLine(0, underlineY, x0, x0 + w, 0.25 );
 	};
-	/**
-	 * Styled path of drawCustomRange (design 2.3, 2.4): per-range colour, dark colour, line style and an
-	 * overlap offset. Restores pen colour, line width, the canvas state, the integer grid and isDarkMode.
-	 */
 	CGraphics.prototype.drawStyledCustomRange = function(handlerId, x0, y0, w, h, baseLine, info, overlapIndex)
 	{
 		if (!(w > 0))
@@ -2202,9 +2194,7 @@
 		
 		let i = (Number.isInteger(overlapIndex) && overlapIndex > 0) ? overlapIndex : 0;
 		
-		// Device pixels per mm at the current zoom: init() sets m_oCoordTransform.sx = m_dDpiX / 25.4, where
-		// m_dDpiX is the canvas pixel width over the page width in mm (zoom and devicePixelRatio included).
-		// One device pixel is 1 / pxPerMM mm, i.e. 25.4 / dpiAtZoom.
+		// sx is device pixels per mm at the current zoom, including devicePixelRatio
 		let pxPerMM = this.m_oCoordTransform && this.m_oCoordTransform.sx > 0 ? this.m_oCoordTransform.sx : this.m_dDpiX / 25.4;
 		let onePx   = pxPerMM > 0 ? 1 / pxPerMM : 0;
 		
@@ -2225,7 +2215,6 @@
 		let style = info.style || "straight";
 		let ctx   = this.m_oContext;
 		
-		// Saved state, restored in finally
 		let oldDarkMode  = this.isDarkMode;
 		let oldPenColor  = this.m_oPen.Color;
 		let oldR = oldPenColor.R, oldG = oldPenColor.G, oldB = oldPenColor.B, oldA = oldPenColor.A;
@@ -2238,7 +2227,7 @@
 		{
 			if (this.isDarkMode && info.darkColor)
 			{
-				// Dark colour is used as supplied: no darkModeCorrectColor2 (same pattern as End_GlobalAlpha)
+				// The plugin's dark colour is used as supplied, without darkModeCorrectColor2
 				this.isDarkMode = false;
 				this.p_color(info.darkColor.r, info.darkColor.g, info.darkColor.b, 255);
 				this.isDarkMode = oldDarkMode;
@@ -2255,7 +2244,6 @@
 			}
 			else
 			{
-				// Sub-pixel geometry: draw in mm with the full transform on the context
 				if (this.m_bIntegerGrid)
 					this.SetIntegerGrid(false);
 				
@@ -2286,10 +2274,7 @@
 			this.m_oPen.LineWidth = oldPenWidth;
 		}
 	};
-	/**
-	 * Dashes of length dash with gaps of the same length, phase anchored at x = 0 so that consecutive segments
-	 * of one line continue the pattern
-	 */
+	// Phase anchored at x = 0, so consecutive segments of one line continue the pattern
 	CGraphics.prototype.drawCustomRangeDotted = function(x0, x1, y, dash)
 	{
 		let period = 2 * dash;
@@ -2306,10 +2291,7 @@
 		}
 		this.ds();
 	};
-	/**
-	 * Zig-zag between the bounds of customRangeWaveBounds, phase anchored at x = 0: the wave is at the top at
-	 * x = k * period and at the bottom at x = (k + 1/2) * period
-	 */
+	// Phase anchored at x = 0, like the dotted style
 	CGraphics.prototype.drawCustomRangeWavy = function(x0, x1, baseLine, y0, h, i, penW, onePx)
 	{
 		let amplitude = Math.max(CUSTOM_RANGE_WAVE_AMPLITUDE_MM, onePx);
@@ -2321,8 +2303,8 @@
 		
 		function waveY(x)
 		{
-			let t = (x / period) - Math.floor(x / period); // 0..1
-			let k = t < 0.5 ? t * 2 : (1 - t) * 2;          // 0 at the top, 1 at the bottom
+			let t = (x / period) - Math.floor(x / period);
+			let k = t < 0.5 ? t * 2 : (1 - t) * 2;
 			return top + (bottom - top) * k;
 		}
 		
@@ -2336,26 +2318,18 @@
 		this.ds();
 	};
 	
-	// Geometry of styled custom range underlines (design 2.3, 2.4). Mirrored by
-	// platform/public/plugins/harper/lib-eo/geometry.js; keep the two identical.
 	const CUSTOM_RANGE_PEN_MM            = 0.25;
 	const CUSTOM_RANGE_DOT_MM            = 0.5;
 	const CUSTOM_RANGE_WAVE_PERIOD_MM    = 1.2;
 	const CUSTOM_RANGE_WAVE_AMPLITUDE_MM = 0.35;
-	/**
-	 * Top of a straight underline (drawHorLine Top alignment): baseLine + (0.1 + 0.12 * i) * (baseLine - y0),
-	 * clamped to [baseLine, y0 + h - penWidth]. If the descent is thinner than the pen, baseLine wins.
-	 */
+	// Top of a straight underline; if the descent is thinner than the pen, baseLine wins
 	function customRangeUnderlineOffset(baseLine, y0, h, i, penWidth)
 	{
 		let y = baseLine + (0.1 + 0.12 * i) * (baseLine - y0);
 		return Math.max(baseLine, Math.min(y, y0 + h - penWidth));
 	}
-	/**
-	 * Vertical extent {top, bottom} of the wave's polyline vertices. The stroke (penWidth / 2 on each side)
-	 * stays within [baseLine, y0 + h]: the wave is centred on the straight underline's stroke centre, shifted
-	 * back inside the limits, and its amplitude is reduced only when the descent is too thin to fit it.
-	 */
+	// Vertex extremes of the wave, so that the stroke stays within [baseLine, y0 + h]. The amplitude shrinks
+	// only when the descent is too thin to fit it.
 	function customRangeWaveBounds(baseLine, y0, h, amplitude, i, penWidth)
 	{
 		let lo = baseLine + penWidth / 2;

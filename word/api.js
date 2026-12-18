@@ -9364,7 +9364,7 @@ background-repeat: no-repeat;\
 			this.WordControl.m_oDrawingDocument.ClearCachePages();
 			this.WordControl.OnResize(true);
 			
-			// Annotations: events were not sent in view mode, so send the text of all paragraphs again
+			// Annotation events are not sent in view mode, so all paragraphs are sent again
 			let logicDocument = this.private_GetLogicDocument();
 			if (logicDocument && logicDocument.IsDocumentEditor())
 				this.getTextAnnotatorEventManager().onEditModeEnabled();
@@ -14887,8 +14887,8 @@ background-repeat: no-repeat;\
 			this.getTextAnnotatorEventManager().addPluginListener(guid);
 	};
 	/**
-	 * Suggestion_Box: replaces the current text of an annotation range with a suggestion as one undoable action.
-	 * Nothing changes (and the popup is hidden) when the range is gone or its text differs from expectedText.
+	 * Replaces the current text of an annotation range with a suggestion as one undoable action.
+	 * Nothing changes when the range is gone or its text differs from expectedText.
 	 * @param {string} guid plugin guid that owns the annotation set
 	 * @param {?string} name annotation set name
 	 * @param {string} paragraphId
@@ -14923,7 +14923,6 @@ background-repeat: no-repeat;\
 		if (!paragraph || !(paragraph instanceof AscWord.Paragraph) || !paragraph.IsUseInDocument())
 			return fail();
 		
-		// Requirement 13.5: the range must still exist with the text the user saw
 		let currentText = annotator.getRangeText(paragraphId, handlerId, rangeId);
 		if (null === currentText || currentText !== expectedText)
 			return fail();
@@ -14931,7 +14930,6 @@ background-repeat: no-repeat;\
 		if (!marks.selectRange(paragraphId, handlerId, rangeId))
 			return fail();
 		
-		// Same lock check as asc_replaceMisspelledWord / ReplaceCurrentWord
 		if (false !== logicDocument.Document_Is_SelectionLocked(AscCommon.changestype_None, {
 				Type      : AscCommon.changestype_2_Element_and_Type,
 				Element   : paragraph,
@@ -14952,7 +14950,6 @@ background-repeat: no-repeat;\
 		
 		if (!replaced)
 		{
-			// Roll back whatever was changed, nothing stays in the history
 			logicDocument.CancelAction();
 			logicDocument.FinalizeAction();
 			return fail();
@@ -14964,7 +14961,7 @@ background-repeat: no-repeat;\
 		logicDocument.UpdateInterface();
 		logicDocument.FinalizeAction();
 		
-		// The edit normally drops the range already; removeRange returns false then
+		// Usually already dropped by the edit itself
 		marks.removeRange(paragraphId, handlerId, rangeId);
 		
 		let guids = {};
@@ -14983,7 +14980,7 @@ background-repeat: no-repeat;\
 		return true;
 	};
 	/**
-	 * Suggestion_Box: ignores an annotation range. Notifies the owning plugin and removes the range.
+	 * Notifies the owning plugin and removes the annotation range.
 	 * @returns {boolean} false when the range does not exist
 	 */
 	asc_docs_api.prototype.asc_ignoreAnnotation = function(guid, name, paragraphId, rangeId)
@@ -15012,7 +15009,6 @@ background-repeat: no-repeat;\
 		if (window.g_asc_plugins)
 			window.g_asc_plugins.onPluginEvent2("onIgnoreAnnotation", obj, guids);
 		
-		// removeRange redraws the paragraph
 		marks.removeRange(paragraphId, handlerId, rangeId);
 		annotator.hidePopup();
 		return true;

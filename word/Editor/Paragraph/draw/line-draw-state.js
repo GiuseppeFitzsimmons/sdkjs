@@ -917,8 +917,7 @@
 		let customMarks = this.customMarks && this.customMarks.getRangeInfo ? this.customMarks : null;
 		let paraId      = this.Paragraph && this.Paragraph.GetId ? this.Paragraph.GetId() : null;
 		
-		// CustomLines is reset per line (resetLine) and filled in drawing order, so the key order of
-		// CustomLines is the order of first appearance of each handlerId on this line
+		// CustomLines is filled in drawing order, so its key order is each handler's first appearance on the line
 		let overlapIndex = 0;
 		for (let handlerId in this.CustomLines)
 		{
