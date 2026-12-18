@@ -375,6 +375,9 @@
 		if (!(count > 0))
 			return;
 		
+		// Typing and any other text change close the Suggestion_Box (Requirement 12.5). Cheap when no popup is open.
+		this.notifyDocumentEdit();
+		
 		try
 		{
 			this._applyRunEdit(runId, pos, count, isInsert);
@@ -540,6 +543,23 @@
 		
 		if (dropped)
 			safeReDraw(runPara);
+	};
+	/**
+	 * Tells the annotator that the document text changed (Suggestion_Box hide). Never throws.
+	 */
+	CustomMarks.prototype.notifyDocumentEdit = function()
+	{
+		try
+		{
+			let annotator = this.logicDocument && this.logicDocument.GetCustomTextAnnotator
+				? this.logicDocument.GetCustomTextAnnotator()
+				: null;
+			if (annotator && annotator.onDocumentEdit)
+				annotator.onDocumentEdit();
+		}
+		catch (err)
+		{
+		}
 	};
 	CustomMarks.prototype._applyPlainMarkEdit = function(runMarks, known, pos, count, isInsert)
 	{

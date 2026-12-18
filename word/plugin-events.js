@@ -257,6 +257,38 @@
  */
 
 /**
+ * Event: onApplyAnnotationSuggestion
+ * @event Plugin#onApplyAnnotationSuggestion
+ * @memberof Plugin
+ * @typeofeditors ["CDE"]
+ * @alias onApplyAnnotationSuggestion
+ * @description The function called when the user applies a suggestion of an annotation range from the editor's
+ * suggestion box. The range text has already been replaced (as one undoable action) and the range removed; a new
+ * <code>onParagraphText</code> follows for the paragraph. The event is sent only to the plugin that owns the
+ * annotation set, with <code>{paragraphId, rangeId, name, suggestion}</code>.
+ * @param {Object} data - Event data.
+ * @property {string} data.paragraphId - ID of the paragraph.
+ * @property {string} data.rangeId - ID of the annotation range.
+ * @property {string} [data.name] - Name of the annotation set.
+ * @property {string} data.suggestion - The text that replaced the range text ("" when the text was removed).
+ */
+
+/**
+ * Event: onIgnoreAnnotation
+ * @event Plugin#onIgnoreAnnotation
+ * @memberof Plugin
+ * @typeofeditors ["CDE"]
+ * @alias onIgnoreAnnotation
+ * @description The function called when the user chooses Ignore for an annotation range in the editor's suggestion box.
+ * The range has already been removed. The event is sent only to the plugin that owns the annotation set, with
+ * <code>{paragraphId, rangeId, name}</code>.
+ * @param {Object} data - Event data.
+ * @property {string} data.paragraphId - ID of the paragraph.
+ * @property {string} data.rangeId - ID of the annotation range.
+ * @property {string} [data.name] - Name of the annotation set.
+ */
+
+/**
  * Event: onParagraphText
  * @event Plugin#onParagraphText
  * @memberof Plugin

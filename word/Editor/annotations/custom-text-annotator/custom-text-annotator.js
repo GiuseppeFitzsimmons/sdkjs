@@ -35,6 +35,7 @@
 (function(window)
 {
 	const MAX_ACTION_TIME = 20;
+	const HOVER_POPUP_DELAY = 500;
 	
 	/**
 	 * CustomTextAnnotator manages external text annotation workflows for document paragraphs.
@@ -59,6 +60,13 @@
 		
 		this.textGetter = new TextGetter(this.marks);
 		this.markSetter = new MarkSetter(this.marks);
+		
+		// Suggestion_Box state (Phase 3). At most one pending hover timer.
+		this.popupShown     = false; // asc_onShowAnnotationPopup was sent and no hide followed
+		this.popupCursorKey = null;  // cursor position when the popup was shown; a change hides the popup
+		this.hoverTimer     = null;
+		this.hoverKey       = null;  // paraId + handlerId + rangeId of the range the hover timer is for
+		this.hoverSeen      = false; // a paragraph reported a range with data during the current mouse move
 	}
 	
 	CustomTextAnnotator.prototype.getMarks = function()
@@ -95,6 +103,8 @@
 	 */
 	CustomTextAnnotator.prototype.onParagraphsRestructured = function(clearParagraphs, queueParagraphs)
 	{
+		this.onDocumentEdit();
+		
 		try
 		{
 			for (let i = 0; i < clearParagraphs.length; ++i)
@@ -168,6 +178,19 @@
 	CustomTextAnnotator.prototype.onCurrentParagraph = function(paragraph)
 	{
 		this.eventManager.onCurrentRanges(paragraph, this.getCurrentRanges(paragraph));
+		
+		// Selection change: hide the Suggestion_Box when the cursor or selection moved since it was shown
+		if (this.popupShown)
+		{
+			try
+			{
+				if (this.getCursorKey() !== this.popupCursorKey)
+					this.hidePopup();
+			}
+			catch (err)
+			{
+			}
+		}
 	};
 	CustomTextAnnotator.prototype.onClick = function(x, y, page, e)
 	{
@@ -201,9 +224,369 @@
 		if (!anchorPos || !anchorPos.Paragraph || !anchorPos.ContentPos)
 			return;
 		
-		let ranges = this.getRangesByParaContentPos(anchorPos.Paragraph, anchorPos.ContentPos);
-		this.eventManager.onClick(anchorPos.Paragraph, ranges);
+		let paragraph = anchorPos.Paragraph;
+		let ranges    = this.getRangesByParaContentPos(paragraph, anchorPos.ContentPos);
+		this.eventManager.onClick(paragraph, ranges);
+		
+		// Suggestion_Box (Requirement 12.1): only for ranges that carry Range_Data (Requirement 13.6)
+		try
+		{
+			let target = this.canShowPopup() ? this.findRangeWithData(paragraph, ranges) : null;
+			if (!target)
+				return;
+			
+			// Mark the hover state for this range, so that a pending or later hover timer does not show it again
+			this.cancelHoverTimer();
+			this.hoverKey = target.key;
+			
+			// Shown after the mouse up handling has finished (cursor and selection are final by then, which is
+			// the baseline for hiding on selection change) and after the browser's click event for this mouse up
+			let _t = this;
+			setTimeout(function()
+			{
+				try
+				{
+					_t.showPopupForRange(paragraph, target.handlerId, target.rangeId);
+				}
+				catch (err)
+				{
+				}
+			}, 0);
+		}
+		catch (err)
+		{
+		}
 	};
+	//------------------------------------------------------------------------------------------------------------------
+	// Suggestion_Box (Phase 3)
+	//------------------------------------------------------------------------------------------------------------------
+	/**
+	 * @returns {boolean} false in view mode or when the document cannot be edited
+	 */
+	CustomTextAnnotator.prototype.canShowPopup = function()
+	{
+		let api = this.logicDocument.GetApi();
+		return !!(api && !api.isViewMode && (!api.canEdit || api.canEdit()));
+	};
+	/**
+	 * Picks, among the ranges returned by getRangesByParaContentPos, the range with Range_Data that starts first
+	 * @returns {?{handlerId: string, rangeId: string, key: string}}
+	 */
+	CustomTextAnnotator.prototype.findRangeWithData = function(paragraph, ranges)
+	{
+		if (!paragraph || !ranges)
+			return null;
+		
+		let paraId = paragraph.GetId();
+		let result = null;
+		let resultPos = null;
+		for (let handlerId in ranges)
+		{
+			for (let rangeId in ranges[handlerId])
+			{
+				let info = this.marks.getRangeInfo(paraId, handlerId, rangeId);
+				if (!info || !info.data)
+					continue;
+				
+				let startMark = ranges[handlerId][rangeId];
+				let startPos  = startMark && startMark.getParaPos ? startMark.getParaPos() : null;
+				if (!startPos)
+					continue;
+				
+				if (!result || startPos.Compare(resultPos) < 0)
+				{
+					result    = {handlerId : handlerId, rangeId : rangeId, key : getRangeKey(paraId, handlerId, rangeId)};
+					resultPos = startPos;
+				}
+			}
+		}
+		return result;
+	};
+	/**
+	 * Current text of a range, in the same units and the same text extraction as onParagraphText: the paragraph text
+	 * from TextGetter, sliced by code points between the range's start and end offsets.
+	 * @returns {?string} null when the range does not exist
+	 */
+	CustomTextAnnotator.prototype.getRangeText = function(paraId, handlerId, rangeId)
+	{
+		let paragraph = AscCommon.g_oTableId.GetById(paraId);
+		if (!paragraph || !(paragraph instanceof AscWord.Paragraph) || !this.marks.getRangeInfo(paraId, handlerId, rangeId))
+			return null;
+		
+		let obj   = this.getEventObject(paragraph);
+		let range = obj.ranges[handlerId] ? obj.ranges[handlerId][rangeId] : null;
+		if (!range || undefined === range.start || undefined === range.end || range.end < range.start)
+			return null;
+		
+		// TextGetter appends exactly one code point per counted element, so Array.from splits it back per element
+		return Array.from(obj.text).slice(range.start, range.end).join("");
+	};
+	/**
+	 * Sends asc_onShowAnnotationPopup(info, x, y) for the range, with x, y the screen position below the range end
+	 * @returns {boolean}
+	 */
+	CustomTextAnnotator.prototype.showPopupForRange = function(paragraph, handlerId, rangeId)
+	{
+		if (!paragraph || !this.canShowPopup() || !paragraph.IsUseInDocument() || !paragraph.IsRecalculated())
+			return false;
+		
+		let paraId = paragraph.GetId();
+		let info   = this.marks.getRangeInfo(paraId, handlerId, rangeId);
+		let entry  = this.marks._getRangeEntry(paraId, handlerId, rangeId);
+		if (!info || !info.data || !entry || !entry.end)
+			return false;
+		
+		let rangeText = this.getRangeText(paraId, handlerId, rangeId);
+		if (null === rangeText)
+			return false;
+		
+		let endPos = entry.end.getParaPos();
+		if (!endPos || endPos.GetDepth() < 0)
+			return false;
+		
+		// Saves and restores the paragraph cursor
+		let xy = paragraph.Get_XYByContentPos(endPos);
+		let drawingDocument = this.logicDocument.GetDrawingDocument();
+		if (!xy || !drawingDocument)
+			return false;
+		
+		let coords = drawingDocument.ConvertCoordsToCursorWR(xy.X, xy.Y + xy.Height, xy.PageNum, xy.Transform);
+		if (!coords)
+			return false;
+		
+		let obj = {
+			"guid"        : this.eventManager.getGuid(handlerId),
+			"name"        : this.eventManager.getHandlerName(handlerId),
+			"paragraphId" : paraId,
+			"rangeId"     : rangeId,
+			"data"        : info.data,
+			"rangeText"   : rangeText
+		};
+		
+		this.popupShown     = true;
+		this.popupCursorKey = this.getCursorKey();
+		this.logicDocument.GetApi().sendEvent("asc_onShowAnnotationPopup", obj, coords.X, coords.Y);
+		return true;
+	};
+	/**
+	 * Sends asc_onHideAnnotationPopup() if a popup could be open
+	 * @param {boolean} [force=false] send even if no show was sent
+	 */
+	CustomTextAnnotator.prototype.hidePopup = function(force)
+	{
+		if (!this.popupShown && !force)
+			return;
+		
+		this.popupShown     = false;
+		this.popupCursorKey = null;
+		
+		let api = this.logicDocument.GetApi();
+		if (api)
+			api.sendEvent("asc_onHideAnnotationPopup");
+	};
+	/**
+	 * Called by CustomMarks on every run edit (typing, deleting, undo/redo, co-editing changes) and on paragraph
+	 * split/join. Cheap when no popup is open and no hover timer is pending. Never throws.
+	 */
+	CustomTextAnnotator.prototype.onDocumentEdit = function()
+	{
+		try
+		{
+			if (this.hoverTimer || this.hoverKey)
+				this.cancelHoverTimer();
+			
+			if (this.popupShown)
+				this.hidePopup();
+		}
+		catch (err)
+		{
+		}
+	};
+	CustomTextAnnotator.prototype.cancelHoverTimer = function()
+	{
+		if (this.hoverTimer)
+			clearTimeout(this.hoverTimer);
+		
+		this.hoverTimer = null;
+		this.hoverKey   = null;
+	};
+	/**
+	 * Called from CDocument.UpdateCursorType before the mouse move is dispatched to the content
+	 */
+	CustomTextAnnotator.prototype.onHoverStart = function()
+	{
+		this.hoverSeen = false;
+	};
+	/**
+	 * Called from CDocument.UpdateCursorType after the mouse move: the pointer is over no range with data, so the
+	 * pending hover timer is cancelled
+	 */
+	CustomTextAnnotator.prototype.onHoverEnd = function()
+	{
+		if (!this.hoverSeen && (this.hoverTimer || this.hoverKey))
+			this.cancelHoverTimer();
+	};
+	/**
+	 * Called from Paragraph.UpdateCursorType. Starts a 500 ms timer when the pointer enters a range with Range_Data
+	 * (Requirement 12.2). Only does a lookup when the paragraph has ranges. Never throws.
+	 * @param {AscWord.Paragraph} paragraph
+	 * @param {?AscWord.CParagraphContentPos} contentPos null when the pointer is not over text
+	 */
+	CustomTextAnnotator.prototype.onHoverParagraph = function(paragraph, contentPos)
+	{
+		try
+		{
+			if (!contentPos || !paragraph || !this.marks.paragraphs[paragraph.GetId()])
+				return;
+			
+			if (AscCommon.global_mouseEvent && AscCommon.global_mouseEvent.IsPressed)
+				return;
+			
+			if (!this.canShowPopup())
+				return;
+			
+			let target = this.findRangeWithData(paragraph, this.getRangesByParaContentPos(paragraph, contentPos));
+			if (!target)
+				return;
+			
+			this.hoverSeen = true;
+			
+			// Same range as before: the timer is pending, or it already fired / the popup was shown by a click
+			if (target.key === this.hoverKey)
+				return;
+			
+			this.cancelHoverTimer();
+			this.hoverKey = target.key;
+			
+			let _t = this;
+			this.hoverTimer = setTimeout(function()
+			{
+				_t.hoverTimer = null;
+				try
+				{
+					_t.showPopupForRange(paragraph, target.handlerId, target.rangeId);
+				}
+				catch (err)
+				{
+				}
+			}, HOVER_POPUP_DELAY);
+		}
+		catch (err)
+		{
+		}
+	};
+	/**
+	 * Identifies the cursor and selection state; a change means the selection changed
+	 * @returns {string}
+	 */
+	CustomTextAnnotator.prototype.getCursorKey = function()
+	{
+		let logicDocument = this.logicDocument;
+		let paragraph     = logicDocument.GetCurrentParagraph ? logicDocument.GetCurrentParagraph() : null;
+		if (!paragraph || !paragraph.GetParaContentPos || !paragraph.GetId)
+			return "";
+		
+		let pos = paragraph.GetParaContentPos(false, false);
+		let key = paragraph.GetId() + ":" + (pos ? pos.Data.slice(0, pos.Depth).join(",") : "");
+		if (logicDocument.IsSelectionUse() && !logicDocument.IsSelectionEmpty())
+			key += ":S";
+		
+		return key;
+	};
+	/**
+	 * Replaces the current text of a range with the given text. Must run inside a started action (one history
+	 * point). The inserted text goes into the run that holds the first replaced character, at that character's
+	 * position, so it keeps that character's formatting (Requirement 13.2). An empty text only deletes.
+	 * Reuses Paragraph.private_ReplaceSubstring (the ReplaceCurrentWord path): select [start, end), Remove with
+	 * content correction off (so the run stays), then AddText into the run.
+	 * @returns {boolean}
+	 */
+	CustomTextAnnotator.prototype.replaceRangeText = function(paraId, handlerId, rangeId, text)
+	{
+		let paragraph = AscCommon.g_oTableId.GetById(paraId);
+		let entry     = this.marks._getRangeEntry(paraId, handlerId, rangeId);
+		if (!paragraph || !(paragraph instanceof AscWord.Paragraph) || !entry || !entry.start || !entry.end)
+			return false;
+		
+		let endPos = entry.end.getParaPos();
+		let first  = this.getFirstRangeElement(paragraph, entry.start, entry.end);
+		if (!first || !endPos || endPos.GetDepth() < 0)
+			return false;
+		
+		let startPos = paragraph.GetPosByElement(first.run);
+		if (!startPos)
+			return false;
+		startPos.Update(first.pos, startPos.GetDepth() + 1);
+		
+		let cmp = startPos.Compare(endPos);
+		if (cmp > 0)
+			return false;
+		
+		// Empty range: nothing to remove (an empty selection would make Remove delete the next character)
+		if (0 === cmp)
+		{
+			if (text)
+				first.run.AddText(text, first.pos);
+			return true;
+		}
+		
+		return !!paragraph.private_ReplaceSubstring(text, startPos, endPos);
+	};
+	/**
+	 * Run and in-run position of the first counted element (text, space, tab, break; the elements TextGetter and
+	 * MarkSetter count) at or after the start mark and before the end mark. A start mark at the end of a run is
+	 * thereby moved to the next run, which holds the first replaced character. Falls back to the start mark's own
+	 * position when the range holds no counted element.
+	 * @returns {?{run: AscWord.CRun, pos: number}}
+	 */
+	CustomTextAnnotator.prototype.getFirstRangeElement = function(paragraph, startMark, endMark)
+	{
+		let startRun = startMark.getRun();
+		let endRun   = endMark.getRun();
+		if (!startRun || !endRun)
+			return null;
+		
+		let fallback = {run : startRun, pos : startMark.getPos()};
+		let result   = null;
+		let started  = false;
+		
+		let visitor = new AscWord.DocumentVisitor();
+		visitor.run = function(run)
+		{
+			if (!started && run !== startRun)
+				return true;
+			
+			let from = started ? 0 : startMark.getPos();
+			let to   = run === endRun ? endMark.getPos() : run.GetElementsCount();
+			started  = true;
+			
+			for (let pos = from; pos < to; ++pos)
+			{
+				let item = run.GetElement(pos);
+				if (item && (item.IsText() || item.IsSpace() || item.IsTab() || item.IsBreak()))
+				{
+					result = {run : run, pos : pos};
+					this.stop();
+					return true;
+				}
+			}
+			
+			if (run === endRun)
+				this.stop();
+			
+			return true;
+		};
+		paragraph.visit(visitor);
+		
+		if (result && result.run instanceof AscWord.CRun)
+			return result;
+		
+		return fallback.run instanceof AscWord.CRun ? fallback : null;
+	};
+	function getRangeKey(paraId, handlerId, rangeId)
+	{
+		return paraId + "\u0001" + handlerId + "\u0001" + rangeId;
+	}
 	////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 	// Private area
 	////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -12819,6 +12819,11 @@ Paragraph.prototype.UpdateCursorType = function(X, Y, CurPage)
 
 	var isInText   = this.IsInText(X, Y, CurPage);
 	var isCheckBox = false;
+	
+	// Suggestion_Box hover timer (annotations). The annotator returns at once when this paragraph has no ranges.
+	let textAnnotator = logicDocument && logicDocument.GetCustomTextAnnotator ? logicDocument.GetCustomTextAnnotator() : null;
+	if (textAnnotator && textAnnotator.onHoverParagraph)
+		textAnnotator.onHoverParagraph(this, isInText ? oContentPos : null);
 
 	var oContentControl = oInfo.GetInlineLevelSdt();
 	var oHyperlink      = oInfo.GetHyperlink();

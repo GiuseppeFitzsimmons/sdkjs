@@ -14886,6 +14886,137 @@ background-repeat: no-repeat;\
 		if ("onParagraphText" === name && logicDocument && logicDocument.IsDocumentEditor())
 			this.getTextAnnotatorEventManager().addPluginListener(guid);
 	};
+	/**
+	 * Suggestion_Box: replaces the current text of an annotation range with a suggestion as one undoable action.
+	 * Nothing changes (and the popup is hidden) when the range is gone or its text differs from expectedText.
+	 * @param {string} guid plugin guid that owns the annotation set
+	 * @param {?string} name annotation set name
+	 * @param {string} paragraphId
+	 * @param {string} rangeId
+	 * @param {string} expectedText range text shown in the popup (rangeText of asc_onShowAnnotationPopup)
+	 * @param {string} suggestion replacement text; "" deletes the range text
+	 * @returns {boolean}
+	 */
+	asc_docs_api.prototype.asc_applyAnnotationSuggestion = function(guid, name, paragraphId, rangeId, expectedText, suggestion)
+	{
+		let logicDocument = this.private_GetLogicDocument();
+		let annotator     = logicDocument && logicDocument.IsDocumentEditor() && logicDocument.GetCustomTextAnnotator
+			? logicDocument.GetCustomTextAnnotator()
+			: null;
+		if (!annotator)
+			return false;
+		
+		function fail()
+		{
+			annotator.hidePopup(true);
+			return false;
+		}
+		
+		if (!guid || !paragraphId || undefined === rangeId || null === rangeId
+			|| "string" !== typeof expectedText || "string" !== typeof suggestion
+			|| this.isViewMode || !this.canEdit())
+			return fail();
+		
+		let handlerId = name ? guid + "AnnotationName:" + name : guid;
+		let marks     = annotator.getMarks();
+		let paragraph = AscCommon.g_oTableId.GetById(paragraphId);
+		if (!paragraph || !(paragraph instanceof AscWord.Paragraph) || !paragraph.IsUseInDocument())
+			return fail();
+		
+		// Requirement 13.5: the range must still exist with the text the user saw
+		let currentText = annotator.getRangeText(paragraphId, handlerId, rangeId);
+		if (null === currentText || currentText !== expectedText)
+			return fail();
+		
+		if (!marks.selectRange(paragraphId, handlerId, rangeId))
+			return fail();
+		
+		// Same lock check as asc_replaceMisspelledWord / ReplaceCurrentWord
+		if (false !== logicDocument.Document_Is_SelectionLocked(AscCommon.changestype_None, {
+				Type      : AscCommon.changestype_2_Element_and_Type,
+				Element   : paragraph,
+				CheckType : AscCommon.changestype_Paragraph_Content
+			}))
+			return fail();
+		
+		logicDocument.StartAction(AscDFH.historydescription_Document_ReplaceMisspelledWord);
+		let replaced = false;
+		try
+		{
+			replaced = annotator.replaceRangeText(paragraphId, handlerId, rangeId, suggestion);
+		}
+		catch (err)
+		{
+			replaced = false;
+		}
+		
+		if (!replaced)
+		{
+			// Roll back whatever was changed, nothing stays in the history
+			logicDocument.CancelAction();
+			logicDocument.FinalizeAction();
+			return fail();
+		}
+		
+		paragraph.Document_SetThisElementCurrent(true);
+		logicDocument.Recalculate();
+		logicDocument.UpdateSelection();
+		logicDocument.UpdateInterface();
+		logicDocument.FinalizeAction();
+		
+		// The edit normally drops the range already; removeRange returns false then
+		marks.removeRange(paragraphId, handlerId, rangeId);
+		
+		let guids = {};
+		guids[guid] = true;
+		let obj = {
+			"paragraphId" : paragraphId,
+			"rangeId"     : rangeId,
+			"suggestion"  : suggestion
+		};
+		if (name)
+			obj["name"] = name;
+		
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent2("onApplyAnnotationSuggestion", obj, guids);
+		
+		return true;
+	};
+	/**
+	 * Suggestion_Box: ignores an annotation range. Notifies the owning plugin and removes the range.
+	 * @returns {boolean} false when the range does not exist
+	 */
+	asc_docs_api.prototype.asc_ignoreAnnotation = function(guid, name, paragraphId, rangeId)
+	{
+		let logicDocument = this.private_GetLogicDocument();
+		let annotator     = logicDocument && logicDocument.IsDocumentEditor() && logicDocument.GetCustomTextAnnotator
+			? logicDocument.GetCustomTextAnnotator()
+			: null;
+		if (!annotator || !guid || !paragraphId || undefined === rangeId || null === rangeId)
+			return false;
+		
+		let handlerId = name ? guid + "AnnotationName:" + name : guid;
+		let marks     = annotator.getMarks();
+		if (!marks.getRangeInfo(paragraphId, handlerId, rangeId))
+			return false;
+		
+		let guids = {};
+		guids[guid] = true;
+		let obj = {
+			"paragraphId" : paragraphId,
+			"rangeId"     : rangeId
+		};
+		if (name)
+			obj["name"] = name;
+		
+		if (window.g_asc_plugins)
+			window.g_asc_plugins.onPluginEvent2("onIgnoreAnnotation", obj, guids);
+		
+		// removeRange redraws the paragraph
+		marks.removeRange(paragraphId, handlerId, rangeId);
+		annotator.hidePopup();
+		return true;
+	};
 	asc_docs_api.prototype.initBroadcastChannelListeners = function() {
 		let oThis = this;
 		let broadcastChannel = this.broadcastChannel;
@@ -15443,6 +15574,8 @@ background-repeat: no-repeat;\
 	asc_docs_api.prototype['sync_SpellCheckVariantsFound']              = asc_docs_api.prototype.sync_SpellCheckVariantsFound;
 	asc_docs_api.prototype['asc_replaceMisspelledWord']                 = asc_docs_api.prototype.asc_replaceMisspelledWord;
 	asc_docs_api.prototype['asc_ignoreMisspelledWord']                  = asc_docs_api.prototype.asc_ignoreMisspelledWord;
+	asc_docs_api.prototype['asc_applyAnnotationSuggestion']             = asc_docs_api.prototype.asc_applyAnnotationSuggestion;
+	asc_docs_api.prototype['asc_ignoreAnnotation']                      = asc_docs_api.prototype.asc_ignoreAnnotation;
     asc_docs_api.prototype['asc_spellCheckAddToDictionary']       		= asc_docs_api.prototype.asc_spellCheckAddToDictionary;
     asc_docs_api.prototype['asc_spellCheckClearDictionary']       		= asc_docs_api.prototype.asc_spellCheckClearDictionary;
 	asc_docs_api.prototype['asc_setDefaultLanguage']                    = asc_docs_api.prototype.asc_setDefaultLanguage;

@@ -8616,6 +8616,11 @@ CDocument.prototype.UpdateCursorType = function(X, Y, PageAbs, MouseEvent)
 	this.HoverCC.start();
 	this.DrawingDocument.removeContentControlTrackHover();
 	
+	// Suggestion_Box hover: paragraphs report ranges under the pointer between onHoverStart and onHoverEnd
+	let customTextAnnotator = this.GetCustomTextAnnotator();
+	if (customTextAnnotator && customTextAnnotator.onHoverStart)
+		customTextAnnotator.onHoverStart();
+	
 	if (undefined !== X && null !== X)
 	{
 		var nDocPosType = this.GetDocPosType();
@@ -8637,6 +8642,9 @@ CDocument.prototype.UpdateCursorType = function(X, Y, PageAbs, MouseEvent)
 				this.LogicDocumentController.UpdateCursorType(X, Y, PageAbs, MouseEvent);
 		}
 	}
+	
+	if (customTextAnnotator && customTextAnnotator.onHoverEnd)
+		customTextAnnotator.onHoverEnd();
 	
 	this.HoverCC.end();
 	this.Api.sync_MouseMoveEndCallback();
